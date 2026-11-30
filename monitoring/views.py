@@ -35,6 +35,7 @@ from .serializers import (
     ServiceSerializer,
 )
 from .stats import PERIODS, service_stats
+from .status import current_status
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ OUTAGES = ["Відключення світла"]
 INCIDENTS = ["Інциденти"]
 ALERTS = ["Тривоги"]
 REPORTS = ["Заявки про світло"]
+DEVICE = ["Брелок"]
 
 PAGE_PARAMETER = OpenApiParameter(
     "page", int, description="Номер сторінки (по 20 записів)."
@@ -387,6 +389,49 @@ class AlertListView(APIView):
         serializer = AlertSerializer(page, many=True)
         return paginator.get_paginated_response(serializer.data)
 
+class StatusView(APIView):
+    @extend_schema(
+        tags=DEVICE,
+        summary="Стан зараз (для брелока)",
+        description=(
+            "Доступно всім, без токена. Коротка відповідь для брелока на Pico W: "
+            "активна тривога (`null`, `yellow` або `red`; червона важливіша), "
+            "сервіси, у яких остання перевірка невдала, і час найсвіжішої перевірки. "
+            "`stale: true` — перевірок не було понад 15 хвилин, тобто збір даних "
+            "зупинився й довіряти стану не можна."
+        ),
+        responses={
+            200: inline_serializer(
+                name="CurrentStatus",
+                fields={
+                    "alert": serializers.ChoiceField(
+                        choices=["yellow", "red"], allow_null=True
+                    ),
+                    "alert_since": serializers.DateTimeField(allow_null=True),
+                    "services_down": serializers.ListField(
+                        child=serializers.CharField()
+                    ),
+                    "last_check_at": serializers.DateTimeField(allow_null=True),
+                    "stale": serializers.BooleanField(),
+                },
+            )
+        },
+        examples=[
+            OpenApiExample(
+                "Червона тривога, Дія лежить",
+                value={
+                    "alert": "red",
+                    "alert_since": "2026-12-01T22:41:00+02:00",
+                    "services_down": ["diia"],
+                    "last_check_at": "2026-12-01T23:00:00+02:00",
+                    "stale": False,
+                },
+                response_only=True,
+            )
+        ],
+    )
+    def get(self, request):
+        return Response(current_status())
 
 TIMELINE_DAYS = {1, 7, 30}
 
