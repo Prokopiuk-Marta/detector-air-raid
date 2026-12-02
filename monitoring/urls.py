@@ -4,10 +4,7 @@ from . import views
 
 urlpatterns = [
     path("status/", views.StatusView.as_view(), name="status"),
-    path("status/", views.StatusView.as_view(), name="status"),
     path("services/", views.ServiceListView.as_view(), name="service-list"),
-    path("services/", views.ServiceListView.as_view(), name="service-list"
-    ),
     path(
         "services/<slug:slug>/",
         views.ServiceDetailView.as_view(),
