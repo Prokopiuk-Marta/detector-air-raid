@@ -25,6 +25,6 @@ SERVICES = [
     ("monobank", "mono"),
     ("privat24", "privat"),
     ("diia", "diia"),
-    ("dms", "dms"),
+    ("ukma-dms", "dms"),
     ("uz", "uz"),
 ]
