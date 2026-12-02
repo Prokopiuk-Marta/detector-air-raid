@@ -222,3 +222,5 @@ __marimo__/
 
 
 logs/
+#password for device
+device/config.py
