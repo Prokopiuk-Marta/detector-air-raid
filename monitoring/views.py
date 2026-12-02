@@ -389,6 +389,7 @@ class AlertListView(APIView):
         serializer = AlertSerializer(page, many=True)
         return paginator.get_paginated_response(serializer.data)
 
+
 class StatusView(APIView):
     @extend_schema(
         tags=DEVICE,
@@ -396,9 +397,10 @@ class StatusView(APIView):
         description=(
             "Доступно всім, без токена. Коротка відповідь для брелока на Pico W: "
             "активна тривога (`null`, `yellow` або `red`; червона важливіша), "
-            "сервіси, у яких остання перевірка невдала, і час найсвіжішої перевірки. "
-            "`stale: true` — перевірок не було понад 15 хвилин, тобто збір даних "
-            "зупинився й довіряти стану не можна."
+            "усі активні сервіси зі станом за останньою перевіркою "
+            "(`up: null` — ще не перевірявся), київський час для екрана "
+            "і час найсвіжішої перевірки. `stale: true` — перевірок не було "
+            "понад 15 хвилин, тобто збір даних зупинився й довіряти стану не можна."
         ),
         responses={
             200: inline_serializer(
@@ -408,9 +410,19 @@ class StatusView(APIView):
                         choices=["yellow", "red"], allow_null=True
                     ),
                     "alert_since": serializers.DateTimeField(allow_null=True),
+                    "services": inline_serializer(
+                        name="CurrentServiceState",
+                        fields={
+                            "slug": serializers.CharField(),
+                            "name": serializers.CharField(),
+                            "up": serializers.BooleanField(allow_null=True),
+                        },
+                        many=True,
+                    ),
                     "services_down": serializers.ListField(
                         child=serializers.CharField()
                     ),
+                    "time": serializers.CharField(),
                     "last_check_at": serializers.DateTimeField(allow_null=True),
                     "stale": serializers.BooleanField(),
                 },
@@ -421,9 +433,14 @@ class StatusView(APIView):
                 "Червона тривога, Дія лежить",
                 value={
                     "alert": "red",
-                    "alert_since": "2026-12-01T22:41:00+02:00",
+                    "alert_since": "2026-12-02T22:41:00+02:00",
+                    "services": [
+                        {"slug": "monobank", "name": "monobank", "up": True},
+                        {"slug": "diia", "name": "Дія", "up": False},
+                    ],
                     "services_down": ["diia"],
-                    "last_check_at": "2026-12-01T23:00:00+02:00",
+                    "time": "23:00",
+                    "last_check_at": "2026-12-02T23:00:00+02:00",
                     "stale": False,
                 },
                 response_only=True,
@@ -432,6 +449,7 @@ class StatusView(APIView):
     )
     def get(self, request):
         return Response(current_status())
+
 
 TIMELINE_DAYS = {1, 7, 30}
 
@@ -524,6 +542,7 @@ class ServiceTimelineView(APIView):
                 "incidents": IncidentSerializer(incidents, many=True).data,
             }
         )
+
 
 STATS_BUCKET = inline_serializer(
     name="StatsBucket",
