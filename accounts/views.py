@@ -126,3 +126,27 @@ class ProfileView(APIView):
     def get(self, request):
         return Response(ProfileSerializer(request.user).data)
 
+
+
+
+    @extend_schema(
+        tags=AUTH,
+        summary="Змінити мій профіль",
+        description=(
+            "Можна змінити email, first_name і last_name. username змінити не можна: "
+            "якщо його передати, він ігнорується. Email має бути унікальним "
+            "без урахування регістру."
+        ),
+        request=ProfileSerializer,
+        responses={200: ProfileSerializer, 400: VALIDATION_400, 401: AUTH_401},
+    )
+    def patch(self, request):
+        serializer = ProfileSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        logger.info(
+            "Користувач %s оновив профіль: %s",
+            request.user.username,
+            sorted(serializer.validated_data),
+        )
+        return Response(serializer.data)
