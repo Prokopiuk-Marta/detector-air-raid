@@ -158,3 +158,8 @@ class PowerReportSerializer(serializers.ModelSerializer):
         model = PowerReport
         fields = ["id", "user", "group", "comment", "status", "created_at"]
         read_only_fields = ["status", "created_at"]
+
+
+
+class PowerReportStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=PowerReport.STATUS_CHOICES)
