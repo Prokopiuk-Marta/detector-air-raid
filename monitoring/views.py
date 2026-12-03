@@ -715,7 +715,7 @@ class PowerReportDetailView(APIView):
         summary="Підтвердити або відхилити заявку",
         description=(
             "Лише для адміністратора. Змінює статус заявки: "
-            "pending, confirmed або rejected."
+            "pending, approved або rejected."
         ),
         request=PowerReportStatusSerializer,
         responses={
