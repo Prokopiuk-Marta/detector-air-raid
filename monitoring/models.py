@@ -113,6 +113,11 @@ class Incident(models.Model):
 
 
 class PowerReport(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Очікує розгляду"),
+        ("confirmed", "Підтверджено"),
+        ("rejected", "Відхилено"),
+    ]
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -120,6 +125,7 @@ class PowerReport(models.Model):
     )
     group = models.CharField(max_length=3, choices=PowerOutage.GROUP_CHOICES)
     comment = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

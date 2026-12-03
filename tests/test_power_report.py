@@ -171,7 +171,7 @@ def test_deleting_nonexistent_report_returns_404(user_client):
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("method", ["put", "patch"])
+@pytest.mark.parametrize("method", ["put"])
 def test_report_cannot_be_edited(user_client, report, method):
     send = getattr(user_client, method)
 

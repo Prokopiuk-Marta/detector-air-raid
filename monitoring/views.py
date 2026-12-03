@@ -10,7 +10,7 @@ from drf_spectacular.utils import (
     inline_serializer,
 )
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -32,6 +32,7 @@ from .serializers import (
     IncidentSerializer,
     PowerOutageSerializer,
     PowerReportSerializer,
+    PowerReportStatusSerializer,
     ServiceSerializer,
 )
 from .stats import PERIODS, service_stats
@@ -706,3 +707,39 @@ class PowerReportDetailView(APIView):
         report.delete()
         logger.info("Користувач %s видалив заявку id %s", request.user.username, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+
+    @extend_schema(
+        tags=REPORTS,
+        summary="Підтвердити або відхилити заявку",
+        description=(
+            "Лише для адміністратора. Змінює статус заявки: "
+            "pending, confirmed або rejected."
+        ),
+        request=PowerReportStatusSerializer,
+        responses={
+            200: PowerReportSerializer,
+            400: VALIDATION_400,
+            401: AUTH_401,
+            403: ADMIN_403,
+            404: not_found_404("Заявку не знайдено."),
+        },
+    )
+    def patch(self, request, pk):
+        if not request.user.is_staff:
+            raise PermissionDenied("Змінювати статус заявки може лише адміністратор.")
+
+        report = self.get_object(request, pk)
+        serializer = PowerReportStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        report.status = serializer.validated_data["status"]
+        report.save(update_fields=["status"])
+        logger.info(
+            "Адмін %s змінив статус заявки id %s на %s",
+            request.user.username,
+            pk,
+            report.status,
+        )
+        return Response(PowerReportSerializer(report).data)
