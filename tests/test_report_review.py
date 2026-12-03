@@ -82,3 +82,46 @@ def test_review_of_missing_report_returns_404(staff_client):
     )
 
     assert response.status_code == 404
+
+
+
+
+def test_review_changes_only_status(staff_client, report):
+    payload = {"status": "approved", "group": "6.2", "comment": "Змінено"}
+
+    response = staff_client.patch(detail_url(report.id), payload, format="json")
+
+    assert response.status_code == 200
+    report.refresh_from_db()
+    assert report.status == "approved"
+    assert report.group == "2.1"
+    assert report.comment == "З 18:00"
+
+
+def test_admin_filters_reports_by_status(staff_client, user, other_user):
+    PowerReport.objects.create(user=user, group="1.1")
+    PowerReport.objects.create(user=other_user, group="2.2", status="approved")
+    PowerReport.objects.create(user=user, group="3.1", status="rejected")
+
+    response = staff_client.get(LIST_URL, {"status": "pending"})
+
+    assert response.status_code == 200
+    assert response.data["count"] == 1
+    assert response.data["results"][0]["status"] == "pending"
+
+
+def test_user_filter_by_status_shows_only_own_reports(user_client, user, other_user):
+    PowerReport.objects.create(user=user, group="1.1", status="approved")
+    PowerReport.objects.create(user=other_user, group="2.2", status="approved")
+
+    response = user_client.get(LIST_URL, {"status": "approved"})
+
+    assert response.data["count"] == 1
+    assert response.data["results"][0]["user"] == user.username
+
+
+def test_unknown_status_filter_returns_400(staff_client):
+    response = staff_client.get(LIST_URL, {"status": "maybe"})
+
+    assert response.status_code == 400
+    assert "status" in response.data["error"]["details"]
