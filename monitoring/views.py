@@ -32,8 +32,8 @@ from .serializers import (
     IncidentSerializer,
     PowerOutageSerializer,
     PowerReportSerializer,
-    ServiceSerializer,
     PowerReportStatusSerializer,
+    ServiceSerializer,
 )
 from .stats import PERIODS, service_stats
 
