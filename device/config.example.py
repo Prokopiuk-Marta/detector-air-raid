@@ -1,15 +1,15 @@
-# Wi-Fi: лише мережа 2.4 ГГц, Pico W не бачить 5 ГГц.
 WIFI_SSID = "назва-мережі"
 WIFI_PASSWORD = "пароль"
 
 API_URL = "http://192.168.0.105:8000/api/v1/status/"
 
+# Світлодіоди: правий ряд Pico знизу (піни 26, 25, 24, 22, 21), спільний GND — пін 23.
 LED_PINS = {
-    "alert": 2,
-    "down": 3,
-    "ok": 4,
-    "data": 5,
-    "wifi": 6,
+    "alert": 20,
+    "down": 19,
+    "ok": 18,
+    "data": 17,
+    "wifi": 16,
 }
 
 BUTTON_PIN = 14
