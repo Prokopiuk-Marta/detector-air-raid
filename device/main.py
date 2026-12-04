@@ -18,6 +18,8 @@ BLINK_MS = {"fast": 150, "slow": 700}
 OK_PULSE = (60, 3000)
 SCREEN_BRIGHT_SECONDS = 30
 SCREEN_DIM = 0.15
+REPEAT_SECONDS = 10
+ALERT_LED_AFTER_BUTTON = "off"
 BATTERY_EMPTY, BATTERY_FULL = 3.3, 4.2
 
 SOUNDS = {
@@ -27,9 +29,7 @@ SOUNDS = {
 }
 
 
-
-def leds_for(status, wifi_ok):
-    """Режим кожного світлодіода: "off", "on", "fast", "slow" або "pulse"."""
+def leds_for(status, wifi_ok, alert_seen=False):
     leds = {"alert": "off", "down": "off", "ok": "off", "data": "off", "wifi": "off"}
     if not wifi_ok:
         leds["wifi"] = "slow"
@@ -41,7 +41,7 @@ def leds_for(status, wifi_ok):
     stale = bool(status.get("stale"))
     down = bool(status.get("services_down")) and not stale
     if alert:
-        leds["alert"] = "fast"
+        leds["alert"] = ALERT_LED_AFTER_BUTTON if alert_seen else "fast"
     if stale:
         leds["data"] = "on"
     if down:
@@ -52,7 +52,6 @@ def leds_for(status, wifi_ok):
 
 
 def band_for(status, wifi_ok):
-    """Текст і колір смуги під заголовком екрана."""
     import display
 
     if not wifi_ok:
@@ -70,7 +69,6 @@ def band_for(status, wifi_ok):
 
 
 def screen_rows(status):
-    """Рядки сервісів у порядку з config.SERVICES: [(коротка назва, up)]."""
     if not status:
         return []
     by_slug = {s["slug"]: s.get("up") for s in status.get("services", [])}
@@ -83,10 +81,6 @@ def screen_rows(status):
 
 
 def sound_for(previous, current):
-    """Звук на нову подію: тривога почалась (чи посилилась) або впав новий сервіс.
-
-    previous, current — успішні відповіді сервера (None — ще не було).
-    """
     if current is None:
         return None
     before_alert = previous.get("alert") if previous else None
@@ -101,6 +95,16 @@ def sound_for(previous, current):
     if set(current.get("services_down", [])) - before_down:
         return "down"
     return None
+
+
+def still_relevant(sound, status):
+    if status is None:
+        return True
+    if sound in ("red", "yellow"):
+        return status.get("alert") is not None
+    if sound == "down":
+        return bool(status.get("services_down")) and not status.get("stale")
+    return False
 
 
 def is_lit(mode, now):
@@ -120,7 +124,6 @@ def battery_percent(volts):
     return int(max(0, min(100, p)))
 
 
-
 class Buzzer:
     def __init__(self, pin, button):
         self.pwm = PWM(Pin(pin)) if pin is not None else None
@@ -128,17 +131,21 @@ class Buzzer:
 
     def play(self, name):
         if self.pwm is None or name is None:
-            return
+            return False
         for freq, ms in SOUNDS[name]:
-            if self.button is not None and self.button.value() == 0:
-                break  # «тиша»: натиснули під час сигналу
             if freq:
                 self.pwm.freq(freq)
                 self.pwm.duty_u16(20000)
             else:
                 self.pwm.duty_u16(0)
-            time.sleep_ms(ms)
+            end = time.ticks_add(time.ticks_ms(), ms)
+            while time.ticks_diff(end, time.ticks_ms()) > 0:
+                if self.button is not None and self.button.value() == 0:
+                    self.pwm.duty_u16(0)
+                    return True
+                time.sleep_ms(10)
         self.pwm.duty_u16(0)
+        return False
 
 
 def read_battery(adc):
@@ -164,10 +171,9 @@ def connect_wifi(wlan):
 
 
 def fetch_status():
-    """Словник з /status/ або None, якщо сервер не відповів як слід."""
     try:
         response = requests.get(config.API_URL, timeout=HTTP_TIMEOUT)
-    except Exception as error:  # мережа, таймаут, DNS
+    except Exception as error:
         print("Запит не вдався:", error)
         return None
     try:
@@ -175,7 +181,7 @@ def fetch_status():
             print("Сервер відповів", response.status_code)
             return None
         return response.json()
-    except Exception as error:  # не JSON
+    except Exception as error:
         print("Незрозуміла відповідь:", error)
         return None
     finally:
@@ -197,8 +203,6 @@ def age_text(seconds):
     if seconds < 100:
         return "upd %ds" % seconds
     return "upd %dm" % (seconds // 60)
-
-
 
 
 def main():
@@ -227,42 +231,71 @@ def main():
     next_poll = time.ticks_ms()
     bright_until = time.ticks_add(time.ticks_ms(), SCREEN_BRIGHT_SECONDS * 1000)
     next_footer = time.ticks_ms()
+    was_pressed = False
+    pending = None
+    alert_seen = False
+    last_status, last_wifi = None, False
+    next_repeat = time.ticks_ms()
 
     while True:
         now = time.ticks_ms()
 
-        if button is not None and button.value() == 0:
-            print("Кнопка: тиша, екран яскравий")
+        pressed = button is not None and button.value() == 0
+        if pressed and not was_pressed:
+            print("Кнопка: тиша до наступної події, екран яскравий")
             bright_until = time.ticks_add(now, SCREEN_BRIGHT_SECONDS * 1000)
-            while button.value() == 0:
-                time.sleep_ms(20)
+            pending = None
+            if last_status is not None and last_status.get("alert") is not None:
+                alert_seen = True
+                leds = leds_for(last_status, last_wifi, alert_seen)
+        was_pressed = pressed
 
         if time.ticks_diff(now, next_poll) >= 0:
             wifi_ok = connect_wifi(wlan)
             status = fetch_status() if wifi_ok else None
-            leds = leds_for(status, wifi_ok)
-            print("Стан:", status, "->", leds)
 
             if status is not None:
                 sound = sound_for(last_ok, status)
+                if sound in ("red", "yellow") or status.get("alert") is None:
+                    alert_seen = False
                 if sound:
                     bright_until = time.ticks_add(
                         time.ticks_ms(), SCREEN_BRIGHT_SECONDS * 1000
                     )
-                buzzer.play(sound)
+                    pending = sound
+                    next_repeat = time.ticks_ms()
                 last_ok, last_ok_at = status, time.ticks_ms()
+            if pending is not None and not still_relevant(pending, status):
+                print("Подія минула, повтор зупинено:", pending)
+                pending = None
+
+            leds = leds_for(status, wifi_ok, alert_seen)
+            last_status, last_wifi = status, wifi_ok
+            print("Стан:", status, "->", leds)
 
             if screen is not None:
                 message, bg = band_for(status, wifi_ok)
-                data = (
-                    status or last_ok
-                )
+                data = status or last_ok
                 fresh = status is not None and not status.get("stale")
                 screen.header(data.get("time") if data else None)
                 screen.alert_band(message, bg)
                 screen.service_rows(screen_rows(data), fresh)
                 next_footer = time.ticks_ms()
             next_poll = time.ticks_add(time.ticks_ms(), POLL_SECONDS * 1000)
+
+        now = time.ticks_ms()
+        if pending is not None and time.ticks_diff(now, next_repeat) >= 0:
+            if buzzer.play(pending):
+                print("Кнопка: тиша до наступної події, екран яскравий")
+                bright_until = time.ticks_add(
+                    time.ticks_ms(), SCREEN_BRIGHT_SECONDS * 1000
+                )
+                pending = None
+                was_pressed = True
+                if last_status is not None and last_status.get("alert") is not None:
+                    alert_seen = True
+                    leds = leds_for(last_status, last_wifi, alert_seen)
+            next_repeat = time.ticks_add(time.ticks_ms(), REPEAT_SECONDS * 1000)
 
         now = time.ticks_ms()
         if screen is not None:
