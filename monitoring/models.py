@@ -115,7 +115,7 @@ class Incident(models.Model):
 class PowerReport(models.Model):
     STATUS_CHOICES = [
         ("pending", "Очікує розгляду"),
-        ("confirmed", "Підтверджено"),
+        ("approved", "Підтверджено"),
         ("rejected", "Відхилено"),
     ]
     user = models.ForeignKey(

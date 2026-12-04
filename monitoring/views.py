@@ -647,7 +647,14 @@ class ServiceStatsView(APIView):
 
         return Response(service_stats(service, period, group))
 
+REPORT_STATUSES = ["pending", "approved", "rejected"]
 
+REPORT_STATUS_PARAMETER = OpenApiParameter(
+    "status",
+    str,
+    enum=REPORT_STATUSES,
+    description="Лише заявки з цим статусом, напр. pending — ще не розглянуті.",
+)
 def reports_for(user):
     """Адмін бачить усі заявки, звичайний користувач — лише свої."""
     reports = PowerReport.objects.select_related("user")
@@ -668,9 +675,10 @@ class PowerReportListView(APIView):
             "Потрібен вхід. Звичайний користувач бачить лише власні заявки, "
             "адміністратор — заявки всіх користувачів. Від нових до старих."
         ),
-        parameters=[GROUP_PARAMETER, PAGE_PARAMETER],
+        parameters=[GROUP_PARAMETER, REPORT_STATUS_PARAMETER, PAGE_PARAMETER],
         responses={
             200: paginated(PowerReportSerializer, "PaginatedPowerReportList"),
+            400: VALIDATION_400,
             401: AUTH_401,
         },
     )
@@ -680,6 +688,14 @@ class PowerReportListView(APIView):
         group = request.query_params.get("group")
         if group:
             reports = reports.filter(group=group)
+
+        report_status = request.query_params.get("status")
+        if report_status:
+            if report_status not in REPORT_STATUSES:
+                raise ValidationError(
+                    {"status": ["Допустимі значення: pending, approved або rejected."]}
+                )
+            reports = reports.filter(status=report_status)
 
         paginator = StandardPagination()
         page = paginator.paginate_queryset(reports, request, view=self)
@@ -779,7 +795,7 @@ class PowerReportDetailView(APIView):
         summary="Підтвердити або відхилити заявку",
         description=(
             "Лише для адміністратора. Змінює статус заявки: "
-            "pending, confirmed або rejected."
+            "pending, approved або rejected."
         ),
         request=PowerReportStatusSerializer,
         responses={
@@ -801,9 +817,10 @@ class PowerReportDetailView(APIView):
         report.status = serializer.validated_data["status"]
         report.save(update_fields=["status"])
         logger.info(
-            "Адмін %s змінив статус заявки id %s на %s",
+            "Адмін %s змінив статус заявки id %s: %s",
             request.user.username,
             pk,
             report.status,
         )
+
         return Response(PowerReportSerializer(report).data)
