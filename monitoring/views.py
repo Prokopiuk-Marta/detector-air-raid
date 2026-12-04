@@ -1,8 +1,9 @@
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
@@ -29,6 +30,7 @@ from .schema import (
 )
 from .serializers import (
     AlertSerializer,
+    CheckSerializer,
     IncidentSerializer,
     PowerOutageSerializer,
     PowerReportSerializer,
@@ -545,6 +547,86 @@ class ServiceTimelineView(APIView):
         )
 
 
+def parse_datetime_param(request, name):
+    """Дата з query-параметра; без часового поясу вважається київським часом."""
+    value = request.query_params.get(name)
+    if not value:
+        return None
+    try:
+        parsed = parse_datetime(value)
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        raise ValidationError(
+            {name: ["Невалідна дата. Формат: 2026-11-01T00:00:00+02:00."]}
+        )
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed)
+    return parsed
+
+
+class ServiceCheckListView(APIView):
+    serializer_class = CheckSerializer
+
+    @extend_schema(
+        tags=SERVICES,
+        operation_id="service_checks_list",
+        summary="Історія перевірок сервісу",
+        description=(
+            "Доступно всім. Перевірки від найновіших до найстаріших. "
+            "Дата без часового поясу вважається київським часом."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "from",
+                datetime,
+                description="Перевірки не раніше цього часу, напр. "
+                "2026-11-01T00:00:00+02:00.",
+            ),
+            OpenApiParameter("to", datetime, description="Перевірки не пізніше."),
+            OpenApiParameter(
+                "is_up",
+                str,
+                enum=["true", "false"],
+                description="Лише вдалі (true) або лише невдалі (false).",
+            ),
+            PAGE_PARAMETER,
+        ],
+        responses={
+            200: paginated(CheckSerializer, "PaginatedCheckList"),
+            400: VALIDATION_400,
+            404: not_found_404("Сервіс 'netflix' не знайдено."),
+        },
+    )
+    def get(self, request, slug):
+        try:
+            service = Service.objects.get(slug=slug)
+        except Service.DoesNotExist:
+            raise NotFound(f"Сервіс '{slug}' не знайдено.")
+
+        date_from = parse_datetime_param(request, "from")
+        date_to = parse_datetime_param(request, "to")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"from": ["Дата 'from' пізніша за 'to'."]})
+
+        checks = service.checks.order_by("-checked_at")
+        if date_from:
+            checks = checks.filter(checked_at__gte=date_from)
+        if date_to:
+            checks = checks.filter(checked_at__lte=date_to)
+
+        is_up = request.query_params.get("is_up")
+        if is_up is not None:
+            if is_up not in ("true", "false"):
+                raise ValidationError({"is_up": ["Допустимі значення: true або false."]})
+            checks = checks.filter(is_up=is_up == "true")
+
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(checks, request, view=self)
+        serializer = CheckSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
 STATS_BUCKET = inline_serializer(
     name="StatsBucket",
     fields={
@@ -647,7 +729,14 @@ class ServiceStatsView(APIView):
 
         return Response(service_stats(service, period, group))
 
+REPORT_STATUSES = ["pending", "approved", "rejected"]
 
+REPORT_STATUS_PARAMETER = OpenApiParameter(
+    "status",
+    str,
+    enum=REPORT_STATUSES,
+    description="Лише заявки з цим статусом, напр. pending — ще не розглянуті.",
+)
 def reports_for(user):
     """Адмін бачить усі заявки, звичайний користувач — лише свої."""
     reports = PowerReport.objects.select_related("user")
@@ -668,9 +757,10 @@ class PowerReportListView(APIView):
             "Потрібен вхід. Звичайний користувач бачить лише власні заявки, "
             "адміністратор — заявки всіх користувачів. Від нових до старих."
         ),
-        parameters=[GROUP_PARAMETER, PAGE_PARAMETER],
+        parameters=[GROUP_PARAMETER, REPORT_STATUS_PARAMETER, PAGE_PARAMETER],
         responses={
             200: paginated(PowerReportSerializer, "PaginatedPowerReportList"),
+            400: VALIDATION_400,
             401: AUTH_401,
         },
     )
@@ -680,6 +770,14 @@ class PowerReportListView(APIView):
         group = request.query_params.get("group")
         if group:
             reports = reports.filter(group=group)
+
+        report_status = request.query_params.get("status")
+        if report_status:
+            if report_status not in REPORT_STATUSES:
+                raise ValidationError(
+                    {"status": ["Допустимі значення: pending, approved або rejected."]}
+                )
+            reports = reports.filter(status=report_status)
 
         paginator = StandardPagination()
         page = paginator.paginate_queryset(reports, request, view=self)
@@ -779,7 +877,7 @@ class PowerReportDetailView(APIView):
         summary="Підтвердити або відхилити заявку",
         description=(
             "Лише для адміністратора. Змінює статус заявки: "
-            "pending, confirmed або rejected."
+            "pending, approved або rejected."
         ),
         request=PowerReportStatusSerializer,
         responses={
@@ -801,9 +899,10 @@ class PowerReportDetailView(APIView):
         report.status = serializer.validated_data["status"]
         report.save(update_fields=["status"])
         logger.info(
-            "Адмін %s змінив статус заявки id %s на %s",
+            "Адмін %s змінив статус заявки id %s: %s",
             request.user.username,
             pk,
             report.status,
         )
+
         return Response(PowerReportSerializer(report).data)
