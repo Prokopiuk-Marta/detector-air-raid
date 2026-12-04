@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Q
 from django.utils import timezone
@@ -505,6 +505,36 @@ def parse_datetime_param(request, name):
 class ServiceCheckListView(APIView):
     serializer_class = CheckSerializer
 
+    @extend_schema(
+        tags=SERVICES,
+        operation_id="service_checks_list",
+        summary="Історія перевірок сервісу",
+        description=(
+            "Доступно всім. Перевірки від найновіших до найстаріших. "
+            "Дата без часового поясу вважається київським часом."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "from",
+                datetime,
+                description="Перевірки не раніше цього часу, напр. "
+                "2026-11-01T00:00:00+02:00.",
+            ),
+            OpenApiParameter("to", datetime, description="Перевірки не пізніше."),
+            OpenApiParameter(
+                "is_up",
+                str,
+                enum=["true", "false"],
+                description="Лише вдалі (true) або лише невдалі (false).",
+            ),
+            PAGE_PARAMETER,
+        ],
+        responses={
+            200: paginated(CheckSerializer, "PaginatedCheckList"),
+            400: VALIDATION_400,
+            404: not_found_404("Сервіс 'netflix' не знайдено."),
+        },
+    )
     def get(self, request, slug):
         try:
             service = Service.objects.get(slug=slug)
