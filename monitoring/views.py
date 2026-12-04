@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
@@ -483,6 +484,24 @@ class ServiceTimelineView(APIView):
         )
 
 
+def parse_datetime_param(request, name):
+    """Дата з query-параметра; без часового поясу вважається київським часом."""
+    value = request.query_params.get(name)
+    if not value:
+        return None
+    try:
+        parsed = parse_datetime(value)
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        raise ValidationError(
+            {name: ["Невалідна дата. Формат: 2026-11-01T00:00:00+02:00."]}
+        )
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed)
+    return parsed
+
+
 class ServiceCheckListView(APIView):
     serializer_class = CheckSerializer
 
@@ -492,7 +511,16 @@ class ServiceCheckListView(APIView):
         except Service.DoesNotExist:
             raise NotFound(f"Сервіс '{slug}' не знайдено.")
 
+        date_from = parse_datetime_param(request, "from")
+        date_to = parse_datetime_param(request, "to")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"from": ["Дата 'from' пізніша за 'to'."]})
+
         checks = service.checks.order_by("-checked_at")
+        if date_from:
+            checks = checks.filter(checked_at__gte=date_from)
+        if date_to:
+            checks = checks.filter(checked_at__lte=date_to)
 
         paginator = StandardPagination()
         page = paginator.paginate_queryset(checks, request, view=self)
