@@ -4,7 +4,7 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
-from .models import Alert, Incident, PowerOutage, PowerReport, Service
+from .models import Alert, Check, Incident, PowerOutage, PowerReport, Service
 from .stats import PERIODS, uptime_by_period
 
 UPTIME_SCHEMA = inline_serializer(
@@ -61,6 +61,12 @@ class ServiceSerializer(serializers.ModelSerializer):
     @extend_schema_field(UPTIME_SCHEMA)
     def get_uptime(self, obj):
         return uptime_by_period(obj)
+
+
+class CheckSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Check
+        fields = ["checked_at", "is_up", "status_code", "response_time_ms"]
 
 
 class PowerOutageSerializer(serializers.ModelSerializer):
