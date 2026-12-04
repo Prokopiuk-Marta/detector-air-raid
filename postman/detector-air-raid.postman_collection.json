@@ -2751,7 +2751,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"confirmed\"\n}",
+              "raw": "{\n  \"status\": \"approved\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2781,8 +2781,8 @@
                   "pm.test(\"Статус 200\", function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Статус заявки confirmed\", function () {",
-                  "    pm.expect(pm.response.json().status).to.eql(\"confirmed\");",
+                  "pm.test(\"Статус заявки approved\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(\"approved\");",
                   "});"
                 ]
               }
@@ -2809,7 +2809,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"confirmed\"\n}",
+              "raw": "{\n  \"status\": \"approved\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -38,6 +38,7 @@ from .serializers import (
     ServiceSerializer,
 )
 from .stats import PERIODS, service_stats
+from .status import current_status
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ OUTAGES = ["Відключення світла"]
 INCIDENTS = ["Інциденти"]
 ALERTS = ["Тривоги"]
 REPORTS = ["Заявки про світло"]
+DEVICE = ["Брелок"]
 
 PAGE_PARAMETER = OpenApiParameter(
     "page", int, description="Номер сторінки (по 20 записів)."
@@ -391,6 +393,67 @@ class AlertListView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 
+class StatusView(APIView):
+    @extend_schema(
+        tags=DEVICE,
+        summary="Стан зараз (для брелока)",
+        description=(
+            "Доступно всім, без токена. Коротка відповідь для брелока на Pico W: "
+            "активна тривога (`null`, `yellow` або `red`; червона важливіша), "
+            "усі активні сервіси зі станом за останньою перевіркою "
+            "(`up: null` — ще не перевірявся), київський час для екрана "
+            "і час найсвіжішої перевірки. `stale: true` — перевірок не було "
+            "понад 15 хвилин, тобто збір даних зупинився й довіряти стану не можна."
+        ),
+        responses={
+            200: inline_serializer(
+                name="CurrentStatus",
+                fields={
+                    "alert": serializers.ChoiceField(
+                        choices=["yellow", "red"], allow_null=True
+                    ),
+                    "alert_since": serializers.DateTimeField(allow_null=True),
+                    "services": inline_serializer(
+                        name="CurrentServiceState",
+                        fields={
+                            "slug": serializers.CharField(),
+                            "name": serializers.CharField(),
+                            "up": serializers.BooleanField(allow_null=True),
+                        },
+                        many=True,
+                    ),
+                    "services_down": serializers.ListField(
+                        child=serializers.CharField()
+                    ),
+                    "time": serializers.CharField(),
+                    "last_check_at": serializers.DateTimeField(allow_null=True),
+                    "stale": serializers.BooleanField(),
+                },
+            )
+        },
+        examples=[
+            OpenApiExample(
+                "Червона тривога, Дія лежить",
+                value={
+                    "alert": "red",
+                    "alert_since": "2026-12-02T22:41:00+02:00",
+                    "services": [
+                        {"slug": "monobank", "name": "monobank", "up": True},
+                        {"slug": "diia", "name": "Дія", "up": False},
+                    ],
+                    "services_down": ["diia"],
+                    "time": "23:00",
+                    "last_check_at": "2026-12-02T23:00:00+02:00",
+                    "stale": False,
+                },
+                response_only=True,
+            )
+        ],
+    )
+    def get(self, request):
+        return Response(current_status())
+
+
 TIMELINE_DAYS = {1, 7, 30}
 
 
@@ -666,7 +729,14 @@ class ServiceStatsView(APIView):
 
         return Response(service_stats(service, period, group))
 
+REPORT_STATUSES = ["pending", "approved", "rejected"]
 
+REPORT_STATUS_PARAMETER = OpenApiParameter(
+    "status",
+    str,
+    enum=REPORT_STATUSES,
+    description="Лише заявки з цим статусом, напр. pending — ще не розглянуті.",
+)
 def reports_for(user):
     """Адмін бачить усі заявки, звичайний користувач — лише свої."""
     reports = PowerReport.objects.select_related("user")
@@ -687,9 +757,10 @@ class PowerReportListView(APIView):
             "Потрібен вхід. Звичайний користувач бачить лише власні заявки, "
             "адміністратор — заявки всіх користувачів. Від нових до старих."
         ),
-        parameters=[GROUP_PARAMETER, PAGE_PARAMETER],
+        parameters=[GROUP_PARAMETER, REPORT_STATUS_PARAMETER, PAGE_PARAMETER],
         responses={
             200: paginated(PowerReportSerializer, "PaginatedPowerReportList"),
+            400: VALIDATION_400,
             401: AUTH_401,
         },
     )
@@ -699,6 +770,14 @@ class PowerReportListView(APIView):
         group = request.query_params.get("group")
         if group:
             reports = reports.filter(group=group)
+
+        report_status = request.query_params.get("status")
+        if report_status:
+            if report_status not in REPORT_STATUSES:
+                raise ValidationError(
+                    {"status": ["Допустимі значення: pending, approved або rejected."]}
+                )
+            reports = reports.filter(status=report_status)
 
         paginator = StandardPagination()
         page = paginator.paginate_queryset(reports, request, view=self)
@@ -798,7 +877,7 @@ class PowerReportDetailView(APIView):
         summary="Підтвердити або відхилити заявку",
         description=(
             "Лише для адміністратора. Змінює статус заявки: "
-            "pending, confirmed або rejected."
+            "pending, approved або rejected."
         ),
         request=PowerReportStatusSerializer,
         responses={
@@ -820,9 +899,10 @@ class PowerReportDetailView(APIView):
         report.status = serializer.validated_data["status"]
         report.save(update_fields=["status"])
         logger.info(
-            "Адмін %s змінив статус заявки id %s на %s",
+            "Адмін %s змінив статус заявки id %s: %s",
             request.user.username,
             pk,
             report.status,
         )
+
         return Response(PowerReportSerializer(report).data)
