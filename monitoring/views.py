@@ -29,6 +29,7 @@ from .schema import (
 )
 from .serializers import (
     AlertSerializer,
+    CheckSerializer,
     IncidentSerializer,
     PowerOutageSerializer,
     PowerReportSerializer,
@@ -480,6 +481,24 @@ class ServiceTimelineView(APIView):
                 "incidents": IncidentSerializer(incidents, many=True).data,
             }
         )
+
+
+class ServiceCheckListView(APIView):
+    serializer_class = CheckSerializer
+
+    def get(self, request, slug):
+        try:
+            service = Service.objects.get(slug=slug)
+        except Service.DoesNotExist:
+            raise NotFound(f"Сервіс '{slug}' не знайдено.")
+
+        checks = service.checks.order_by("-checked_at")
+
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(checks, request, view=self)
+        serializer = CheckSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
 
 STATS_BUCKET = inline_serializer(
     name="StatsBucket",

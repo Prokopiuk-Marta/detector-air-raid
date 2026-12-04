@@ -15,6 +15,11 @@ urlpatterns = [
         name="service-timeline",
     ),
     path(
+        "services/<slug:slug>/checks/",
+        views.ServiceCheckListView.as_view(),
+        name="service-checks",
+    ),
+    path(
         "services/<slug:slug>/stats/",
         views.ServiceStatsView.as_view(),
         name="service-stats",
