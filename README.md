@@ -233,6 +233,26 @@ Authorization: Bearer <access>
 
 `200 OK`: `{"id": 2, "username": "marta", "first_name": "Марта", "last_name": "", "email": "marta@example.com", "is_staff": false}`
 
+**Мій профіль**
+
+```
+GET /api/v1/auth/profile/
+Authorization: Bearer <access>
+```
+
+`200 OK`: `{"username": "marta", "email": "marta@example.com", "first_name": "Марта", "last_name": ""}`
+
+```json
+PATCH /api/v1/auth/profile/
+{"first_name": "Марта", "last_name": "Прокоп'юк", "email": "new@example.com"}
+```
+
+- змінювати можна `email`, `first_name`, `last_name`; передавати можна лише частину полів;
+- `username` змінити не можна: якщо його передати, він ігнорується;
+- email має бути унікальним без урахування регістру (як при реєстрації), але власний email у будь-якому регістрі зайнятим не вважається;
+- некоректний або зайнятий email → `400`, без токена → `401`.
+
+
 **401 чи 403**
 
 | Код | Коли | `message` |
@@ -344,6 +364,8 @@ Authorization: Bearer <access>
 | `POST /auth/token/` | Вхід, отримати JWT | усі | `{"username", "password"}` | `200` `{"access", "refresh"}`; `401` | готово |
 | `POST /auth/token/refresh/` | Оновити access-токен | усі | `{"refresh"}` | `200` `{"access"}`; `401` | готово |
 | `GET /auth/me/` | Хто я | користувач | — | `200` `{"id", "username", "first_name", "last_name", "email", "is_staff"}`; `401` | готово |
+| `GET /auth/profile/` | Мій профіль | користувач | — | `200` `{"username", "email", "first_name", "last_name"}`; `401` | готово |
+| `PATCH /auth/profile/` | Змінити свій профіль | користувач | `{"email", "first_name", "last_name"}` (будь-які з них) | `200` профіль; `400`, `401` | готово |
 
 #### Сервіси
 
@@ -643,6 +665,7 @@ pytest --cov --cov-report=html      # звіт у браузері: htmlcov/inde
 | `tests/test_power_report.py` | заявки про світло: доступ лише після входу, свої / чужі заявки, права адміна, валідація, сортування, `405` для  `PUT` |
 | `tests/test_report_review.py` | розгляд заявок: нова заявка `pending`, адмін підтверджує чи відхиляє, `401` для гостя, `403` для користувача, `400` для невідомого статусу, `404` |
 | `tests/test_service.py` | сервіси: `401` для гостя, `403` для користувача, CRUD для адміна, валідація, розрахунок статусу й uptime, бізнес-правила `409` |
+| `tests/test_profile.py` | профіль: свої дані, зміна імені й email, зайнятий email в іншому регістрі → `400`, власний email не «зайнятий», `username` не змінюється, гість → `401` |
 | `tests/test_check_services.py` | команда `check_services` з **замоканими** сайтами: працює, помилка сервера 5xx, 4xx (сайт відповідає), помилка мережі не зупиняє перевірку інших, неактивні сервіси не перевіряються |
 | `tests/test_fetch_alerts.py` | команда `fetch_alerts` із **замоканим** API alerts.in.ua: нова тривога, лише Київ, без дублікатів, зміна рівня, завершення, помилки 401 / 429 / 500 і мережі, токен не потрапляє в лог |
 | `tests/test_auth.py` | реєстрація з валідацією, хешування пароля, JWT: вхід, refresh, запити з токеном, повний сценарій «реєстрація → вхід → заявка» |

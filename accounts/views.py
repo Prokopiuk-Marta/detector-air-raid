@@ -9,7 +9,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from monitoring.schema import AUTH_401, VALIDATION_400, error_response
 
-from .serializers import RegisterSerializer, UserSerializer
+from .serializers import ProfileSerializer, RegisterSerializer, UserSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -112,3 +112,41 @@ class MeView(APIView):
     )
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = ProfileSerializer
+
+    @extend_schema(
+        tags=AUTH,
+        summary="Мій профіль",
+        responses={200: ProfileSerializer, 401: AUTH_401},
+    )
+    def get(self, request):
+        return Response(ProfileSerializer(request.user).data)
+
+
+
+
+    @extend_schema(
+        tags=AUTH,
+        summary="Змінити мій профіль",
+        description=(
+            "Можна змінити email, first_name і last_name. username змінити не можна: "
+            "якщо його передати, він ігнорується. Email має бути унікальним "
+            "без урахування регістру."
+        ),
+        request=ProfileSerializer,
+        responses={200: ProfileSerializer, 400: VALIDATION_400, 401: AUTH_401},
+    )
+    def patch(self, request):
+        serializer = ProfileSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        logger.info(
+            "Користувач %s оновив профіль: %s",
+            request.user.username,
+            sorted(serializer.validated_data),
+        )
+        return Response(serializer.data)
