@@ -522,6 +522,12 @@ class ServiceCheckListView(APIView):
         if date_to:
             checks = checks.filter(checked_at__lte=date_to)
 
+        is_up = request.query_params.get("is_up")
+        if is_up is not None:
+            if is_up not in ("true", "false"):
+                raise ValidationError({"is_up": ["Допустимі значення: true або false."]})
+            checks = checks.filter(is_up=is_up == "true")
+
         paginator = StandardPagination()
         page = paginator.paginate_queryset(checks, request, view=self)
         serializer = CheckSerializer(page, many=True)
