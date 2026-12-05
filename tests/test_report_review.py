@@ -125,3 +125,41 @@ def test_unknown_status_filter_returns_400(staff_client):
 
     assert response.status_code == 400
     assert "status" in response.data["error"]["details"]
+
+def test_new_report_is_not_reviewed(user_client):
+    response = user_client.post(LIST_URL, {"group": "3.1"}, format="json")
+
+    assert response.status_code == 201
+    assert response.data["reviewed_at"] is None
+
+
+def test_admin_review_sets_reviewed_at(staff_client, report):
+    response = staff_client.patch(
+        detail_url(report.id), {"status": "approved"}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.data["reviewed_at"] is not None
+    report.refresh_from_db()
+    assert report.reviewed_at is not None
+
+
+def test_back_to_pending_clears_reviewed_at(staff_client, report):
+    staff_client.patch(detail_url(report.id), {"status": "approved"}, format="json")
+
+    response = staff_client.patch(
+        detail_url(report.id), {"status": "pending"}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.data["reviewed_at"] is None
+
+
+def test_user_cannot_set_reviewed_at_when_creating(user_client):
+    payload = {"group": "3.1", "reviewed_at": "2026-12-01T10:00:00Z"}
+
+    response = user_client.post(LIST_URL, payload, format="json")
+
+    assert response.status_code == 201
+    assert PowerReport.objects.get().reviewed_at is None
+
