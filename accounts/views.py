@@ -5,7 +5,12 @@ from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import (
+    TokenBlacklistView,
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
 from monitoring.schema import AUTH_401, VALIDATION_400, error_response
 
@@ -99,6 +104,39 @@ class RefreshView(TokenRefreshView):
     )
     def post(self, request, *args, **kwargs):
         return super().post(request, *args, **kwargs)
+
+
+class LogoutView(TokenBlacklistView):
+    @extend_schema(
+        tags=AUTH,
+        summary="Вихід: відкликати refresh-токен",
+        description=(
+            "Вносить refresh-токен у чорний список: оновити ним access-токен "
+            "більше не вийде. Access-токен у заголовку не потрібен. Уже виданий "
+            "access-токен діє до кінця свого строку (до 15 хв)."
+        ),
+        request=inline_serializer(
+            name="LogoutRequest", fields={"refresh": serializers.CharField()}
+        ),
+        responses={
+            200: inline_serializer(name="LogoutResponse", fields={}),
+            400: VALIDATION_400,
+            401: error_response(
+                401,
+                "Refresh-токен недійсний, прострочений або вже відкликаний.",
+                "Токен недійсний або прострочений. Оновіть access-токен через "
+                "/api/v1/auth/token/refresh/ або увійдіть знову.",
+            ),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        # Токен уже перевірено й відкликано вище, тут лише читаємо, чий він.
+        token = RefreshToken(request.data["refresh"], verify=False)
+        logger.info(
+            "Вихід: refresh-токен користувача id %s відкликано", token["user_id"]
+        )
+        return response
 
 
 class MeView(APIView):
