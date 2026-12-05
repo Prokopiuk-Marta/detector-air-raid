@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, inline_serializer
@@ -35,32 +35,38 @@ class ServiceSerializer(serializers.ModelSerializer):
             "uptime",
         ]
 
+    # Остання перевірка й uptime потрібні кільком полям, тому рахуються один раз
+    # на сервіс і запам'ятовуються на об'єкті: 2 запити до бази замість 6.
+    def cached_last_check(self, obj):
+        if not hasattr(obj, "_last_check"):
+            obj._last_check = obj.checks.first()
+        return obj._last_check
+
+    def cached_uptime(self, obj):
+        if not hasattr(obj, "_uptime"):
+            obj._uptime = uptime_by_period(obj)
+        return obj._uptime
+
     def get_status(self, obj) -> str:
-        last_check = obj.checks.first()
+        last_check = self.cached_last_check(obj)
         if last_check is None:
             return "unknown"
         return "up" if last_check.is_up else "down"
 
     def get_response_time_ms(self, obj) -> int | None:
-        last_check = obj.checks.first()
+        last_check = self.cached_last_check(obj)
         return last_check.response_time_ms if last_check else None
 
     def get_last_checked_at(self, obj) -> datetime | None:
-        last_check = obj.checks.first()
+        last_check = self.cached_last_check(obj)
         return last_check.checked_at if last_check else None
 
     def get_uptime_7d(self, obj) -> float | None:
-        week_ago = timezone.now() - timedelta(days=7)
-        checks = obj.checks.filter(checked_at__gte=week_ago)
-        total = checks.count()
-        if total == 0:
-            return None
-        up = checks.filter(is_up=True).count()
-        return round(up / total * 100, 2)
+        return self.cached_uptime(obj)["7d"]
 
     @extend_schema_field(UPTIME_SCHEMA)
     def get_uptime(self, obj):
-        return uptime_by_period(obj)
+        return self.cached_uptime(obj)
 
 
 class CheckSerializer(serializers.ModelSerializer):
