@@ -618,7 +618,9 @@ class ServiceCheckListView(APIView):
         is_up = request.query_params.get("is_up")
         if is_up is not None:
             if is_up not in ("true", "false"):
-                raise ValidationError({"is_up": ["Допустимі значення: true або false."]})
+                raise ValidationError(
+                    {"is_up": ["Допустимі значення: true або false."]}
+                )
             checks = checks.filter(is_up=is_up == "true")
 
         paginator = StandardPagination()
@@ -729,6 +731,7 @@ class ServiceStatsView(APIView):
 
         return Response(service_stats(service, period, group))
 
+
 REPORT_STATUSES = ["pending", "approved", "rejected"]
 
 REPORT_STATUS_PARAMETER = OpenApiParameter(
@@ -737,6 +740,8 @@ REPORT_STATUS_PARAMETER = OpenApiParameter(
     enum=REPORT_STATUSES,
     description="Лише заявки з цим статусом, напр. pending — ще не розглянуті.",
 )
+
+
 def reports_for(user):
     """Адмін бачить усі заявки, звичайний користувач — лише свої."""
     reports = PowerReport.objects.select_related("user")
@@ -869,8 +874,6 @@ class PowerReportDetailView(APIView):
         report.delete()
         logger.info("Користувач %s видалив заявку id %s", request.user.username, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
 
     @extend_schema(
         tags=REPORTS,

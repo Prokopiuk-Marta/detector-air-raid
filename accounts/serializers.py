@@ -74,7 +74,6 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ["id", "username", "first_name", "last_name", "email", "is_staff"]
 
 
-
 class ProfileSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(
         max_length=254,

@@ -126,9 +126,6 @@ class ProfileView(APIView):
     def get(self, request):
         return Response(ProfileSerializer(request.user).data)
 
-
-
-
     @extend_schema(
         tags=AUTH,
         summary="Змінити мій профіль",
