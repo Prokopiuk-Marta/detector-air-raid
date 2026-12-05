@@ -15,15 +15,22 @@ from rest_framework_simplejwt.views import (
 from monitoring.schema import AUTH_401, VALIDATION_400, error_response
 
 from .serializers import ProfileSerializer, RegisterSerializer, UserSerializer
+from .throttles import LoginRateThrottle, RegisterRateThrottle, throttled_error
 
 logger = logging.getLogger(__name__)
 
 AUTH = ["Автентифікація"]
 
 
+TOO_MANY_429 = error_response(
+    429, "Забагато спроб з цієї адреси.", "Забагато спроб. Спробуйте знову через 60 с."
+)
+
+
 class RegisterView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [RegisterRateThrottle]
     serializer_class = RegisterSerializer
 
     @extend_schema(
@@ -35,7 +42,7 @@ class RegisterView(APIView):
             "чи email. Email має бути унікальним (без урахування регістру)."
         ),
         request=RegisterSerializer,
-        responses={201: UserSerializer, 400: VALIDATION_400},
+        responses={201: UserSerializer, 400: VALIDATION_400, 429: TOO_MANY_429},
         examples=[
             OpenApiExample(
                 "Нова користувачка",
@@ -50,6 +57,9 @@ class RegisterView(APIView):
             )
         ],
     )
+    def throttled(self, request, wait):
+        raise throttled_error(wait)
+
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -59,6 +69,7 @@ class RegisterView(APIView):
 
 
 class LoginView(TokenObtainPairView):
+    throttle_classes = [LoginRateThrottle]
     @extend_schema(
         tags=AUTH,
         summary="Вхід: отримати JWT",
@@ -77,8 +88,12 @@ class LoginView(TokenObtainPairView):
             401: error_response(
                 401, "Неправильний логін або пароль.", "Неправильний логін або пароль."
             ),
+            429: TOO_MANY_429,
         },
     )
+    def throttled(self, request, wait):
+        raise throttled_error(wait)
+
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
         logger.info("Успішний вхід: %s", request.data.get("username"))
