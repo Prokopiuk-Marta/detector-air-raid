@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from monitoring.models import PowerReport, Service
@@ -18,6 +19,12 @@ def enable_db_access(db):
 def fast_password_hasher(settings):
     """Швидкий хешер паролів лише для тестів: справжній навмисно повільний."""
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+@pytest.fixture(autouse=True)
+def clear_throttle_cache():
+    """Лічильники обмеження запитів не переходять з одного тесту в інший."""
+    cache.clear()
 
 
 @pytest.fixture

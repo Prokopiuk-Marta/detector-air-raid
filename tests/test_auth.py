@@ -179,3 +179,24 @@ def test_full_flow_register_login_and_create_report(api_client):
 
     assert response.status_code == 201
     assert response.data["user"] == "vira"
+
+
+def test_login_is_throttled_after_10_attempts(api_client):
+    payload = {"username": "marta", "password": "wrong"}
+    for _ in range(10):
+        response = api_client.post(TOKEN_URL, payload, format="json")
+        assert response.status_code == 401
+
+    response = api_client.post(TOKEN_URL, payload, format="json")
+
+    assert response.status_code == 429
+
+
+def test_register_is_throttled_after_5_attempts(api_client):
+    for _ in range(5):
+        response = api_client.post(REGISTER_URL, {}, format="json")
+        assert response.status_code == 400
+
+    response = api_client.post(REGISTER_URL, {}, format="json")
+
+    assert response.status_code == 429
