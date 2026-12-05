@@ -126,6 +126,7 @@ class PowerReport(models.Model):
     group = models.CharField(max_length=3, choices=PowerOutage.GROUP_CHOICES)
     comment = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
