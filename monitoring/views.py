@@ -897,7 +897,11 @@ class PowerReportDetailView(APIView):
         serializer.is_valid(raise_exception=True)
 
         report.status = serializer.validated_data["status"]
-        report.save(update_fields=["status"])
+        if report.status == "pending":
+            report.reviewed_at = None
+        else:
+            report.reviewed_at = timezone.now()
+        report.save(update_fields=["status", "reviewed_at"])
         logger.info(
             "Адмін %s змінив статус заявки id %s: %s",
             request.user.username,
