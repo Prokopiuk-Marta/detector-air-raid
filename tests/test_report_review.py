@@ -163,3 +163,25 @@ def test_user_cannot_set_reviewed_at_when_creating(user_client):
     assert response.status_code == 201
     assert PowerReport.objects.get().reviewed_at is None
 
+
+
+@pytest.mark.parametrize("new_status", ["approved", "rejected"])
+def test_user_cannot_delete_reviewed_report(user_client, report, new_status):
+    report.status = new_status
+    report.save()
+
+    response = user_client.delete(detail_url(report.id))
+
+    assert response.status_code == 409
+    assert PowerReport.objects.filter(id=report.id).exists()
+
+
+def test_staff_deletes_reviewed_report(staff_client, report):
+    report.status = "approved"
+    report.save()
+
+    response = staff_client.delete(detail_url(report.id))
+
+    assert response.status_code == 204
+    assert not PowerReport.objects.filter(id=report.id).exists()
+
