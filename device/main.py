@@ -1,8 +1,9 @@
+import sys
 import time
 
 import network
 import rp2
-from machine import ADC, PWM, Pin
+from machine import ADC, PWM, Pin, reset
 
 import config
 
@@ -21,6 +22,7 @@ SCREEN_DIM = 0.15
 REPEAT_SECONDS = 10
 ALERT_LED_AFTER_BUTTON = "off"
 BATTERY_EMPTY, BATTERY_FULL = 3.3, 4.2
+RESTART_DELAY_SECONDS = 10
 
 SOUNDS = {
     "red": [(1320, 350), (0, 120), (1320, 350), (0, 120), (1320, 350)],
@@ -321,4 +323,17 @@ def main():
         time.sleep_ms(20)
 
 
-main()
+def run():
+    # Будь-яка неперехоплена помилка зупинила б цикл, і брелок «замерз» би
+    # з останнім станом світлодіодів. Тому друкуємо помилку й перезапускаємо плату.
+    # За ці 10 секунд у Thonny можна натиснути Stop (Ctrl+C), щоб перезапуску не було.
+    try:
+        main()
+    except Exception as error:
+        print("Помилка в прошивці, перезапуск через", RESTART_DELAY_SECONDS, "с:")
+        sys.print_exception(error)
+        time.sleep(RESTART_DELAY_SECONDS)
+        reset()
+
+
+run()
