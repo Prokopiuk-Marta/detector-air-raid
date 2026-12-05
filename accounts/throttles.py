@@ -5,14 +5,11 @@ from rest_framework.throttling import AnonRateThrottle
 
 
 class LoginRateThrottle(AnonRateThrottle):
-
-
     scope = "login"
     rate = "10/min"
 
 
 class RegisterRateThrottle(AnonRateThrottle):
-
     scope = "register"
     rate = "5/min"
 

@@ -224,3 +224,5 @@ __marimo__/
 logs/
 #password for device
 device/config.py
+*.sqlite3
+server-data*.json

@@ -124,6 +124,7 @@ def test_unknown_status_filter_returns_400(staff_client):
     assert response.status_code == 400
     assert "status" in response.data["error"]["details"]
 
+
 def test_new_report_is_not_reviewed(user_client):
     response = user_client.post(LIST_URL, {"group": "3.1"}, format="json")
 
@@ -162,7 +163,6 @@ def test_user_cannot_set_reviewed_at_when_creating(user_client):
     assert PowerReport.objects.get().reviewed_at is None
 
 
-
 @pytest.mark.parametrize("new_status", ["approved", "rejected"])
 def test_user_cannot_delete_reviewed_report(user_client, report, new_status):
     report.status = new_status
@@ -182,4 +182,3 @@ def test_staff_deletes_reviewed_report(staff_client, report):
 
     assert response.status_code == 204
     assert not PowerReport.objects.filter(id=report.id).exists()
-

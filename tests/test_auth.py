@@ -181,7 +181,6 @@ def test_full_flow_register_login_and_create_report(api_client):
     assert response.data["user"] == "vira"
 
 
-
 def test_login_is_throttled_after_10_attempts(api_client):
     payload = {"username": "marta", "password": "wrong"}
     for _ in range(10):

@@ -18,15 +18,21 @@ def tokens(api_client, user):
 
 
 def test_logout_revokes_refresh_token(api_client, tokens):
-    response = api_client.post(LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json")
+    response = api_client.post(
+        LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json"
+    )
 
     assert response.status_code == 200
-    refresh = api_client.post(REFRESH_URL, {"refresh": tokens["refresh"]}, format="json")
+    refresh = api_client.post(
+        REFRESH_URL, {"refresh": tokens["refresh"]}, format="json"
+    )
     assert refresh.status_code == 401
 
 
 def test_refresh_works_before_logout(api_client, tokens):
-    response = api_client.post(REFRESH_URL, {"refresh": tokens["refresh"]}, format="json")
+    response = api_client.post(
+        REFRESH_URL, {"refresh": tokens["refresh"]}, format="json"
+    )
 
     assert response.status_code == 200
     assert "access" in response.data
@@ -35,7 +41,9 @@ def test_refresh_works_before_logout(api_client, tokens):
 def test_logout_does_not_need_access_token(api_client, tokens):
     api_client.credentials(HTTP_AUTHORIZATION="Bearer expired-or-broken")
 
-    response = api_client.post(LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json")
+    response = api_client.post(
+        LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json"
+    )
 
     assert response.status_code == 200
 
@@ -43,7 +51,9 @@ def test_logout_does_not_need_access_token(api_client, tokens):
 def test_logout_twice_returns_401(api_client, tokens):
     api_client.post(LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json")
 
-    response = api_client.post(LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json")
+    response = api_client.post(
+        LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json"
+    )
 
     assert response.status_code == 401
 

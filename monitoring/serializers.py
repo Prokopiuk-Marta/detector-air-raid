@@ -169,7 +169,15 @@ class PowerReportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PowerReport
-        fields = ["id", "user", "group", "comment", "status", "reviewed_at", "created_at"]
+        fields = [
+            "id",
+            "user",
+            "group",
+            "comment",
+            "status",
+            "reviewed_at",
+            "created_at",
+        ]
         read_only_fields = ["status", "reviewed_at", "created_at"]
 
 

@@ -70,6 +70,7 @@ class RegisterView(APIView):
 
 class LoginView(TokenObtainPairView):
     throttle_classes = [LoginRateThrottle]
+
     @extend_schema(
         tags=AUTH,
         summary="Вхід: отримати JWT",
