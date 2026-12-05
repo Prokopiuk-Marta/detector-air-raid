@@ -862,16 +862,29 @@ class PowerReportDetailView(APIView):
     @extend_schema(
         tags=REPORTS,
         summary="Скасувати заявку",
-        description="Користувач видаляє свою заявку, адміністратор — будь-яку.",
+        description=(
+            "Користувач видаляє свою заявку, поки вона на розгляді (pending). "
+            "Розглянуту заявку може видалити лише адміністратор (інакше 409)."
+        ),
         responses={
             204: None,
             401: AUTH_401,
             404: not_found_404("Заявку не знайдено."),
+            409: conflict_409(
+                "Розглянуту заявку скасувати не можна: її вже підтвердив "
+                "або відхилив адміністратор."
+            ),
         },
     )
     def delete(self, request, pk):
         report = self.get_object(request, pk)
+        if report.status != "pending" and not request.user.is_staff:
+            raise ConflictError(
+                "Розглянуту заявку скасувати не можна: її вже підтвердив "
+                "або відхилив адміністратор."
+            )
         report.delete()
+
         logger.info("Користувач %s видалив заявку id %s", request.user.username, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
