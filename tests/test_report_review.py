@@ -84,8 +84,6 @@ def test_review_of_missing_report_returns_404(staff_client):
     assert response.status_code == 404
 
 
-
-
 def test_review_changes_only_status(staff_client, report):
     payload = {"status": "approved", "group": "6.2", "comment": "Змінено"}
 

@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .models import Alert, PowerOutage
+from .models import Alert, AlertLevelPeriod, PowerOutage
 
 PERIODS = {
     "24h": timedelta(hours=24),
@@ -31,7 +31,6 @@ def summarize(checks):
 
 
 def split_by_spans(checks, spans):
-    """Ділить перевірки на ті, що потрапили в один із проміжків, і решту."""
     inside, outside = [], []
     for check in checks:
         if any(start <= check.checked_at < end for start, end in spans):
@@ -46,18 +45,38 @@ def compare(checks, spans):
     return {"during": summarize(inside), "without": summarize(outside)}
 
 
-def alert_spans(period_start, period_end, level=None):
-    alerts = Alert.objects.filter(
-        Q(started_at__lt=period_end)
-        & (Q(finished_at__gt=period_start) | Q(finished_at__isnull=True))
+def overlaps(period_start, period_end):
+    return Q(started_at__lt=period_end) & (
+        Q(finished_at__gt=period_start) | Q(finished_at__isnull=True)
     )
-    if level:
-        alerts = alerts.filter(alert_level=level)
+
+
+def alert_spans(period_start, period_end):
+    alerts = Alert.objects.filter(overlaps(period_start, period_end))
     return [(alert.started_at, alert.finished_at or period_end) for alert in alerts]
 
 
+def level_spans(period_start, period_end, level):
+    periods = AlertLevelPeriod.objects.filter(
+        overlaps(period_start, period_end), level=level
+    ).select_related("alert")
+    spans = [
+        (
+            period.started_at,
+            period.finished_at or period.alert.finished_at or period_end,
+        )
+        for period in periods
+    ]
+    without_history = Alert.objects.filter(
+        overlaps(period_start, period_end), alert_level=level, levels__isnull=True
+    )
+    spans += [
+        (alert.started_at, alert.finished_at or period_end) for alert in without_history
+    ]
+    return spans
+
+
 def outage_spans(period_start, period_end, group=None):
-    """Проміжки відключень світла (усіх груп або однієї), що перетинаються з періодом."""
     outages = PowerOutage.objects.filter(
         started_at__lt=period_end, finished_at__gt=period_start
     )
@@ -94,7 +113,7 @@ def service_stats(service, period, group=None):
             "by_level": {
                 level: summarize(
                     split_by_spans(
-                        checks, alert_spans(period_start, period_end, level)
+                        checks, level_spans(period_start, period_end, level)
                     )[0]
                 )
                 for level, _label in Alert.LEVEL_CHOICES

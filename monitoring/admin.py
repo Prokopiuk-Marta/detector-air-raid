@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Alert, Check, Incident, PowerOutage, Service
+from .models import Alert, AlertLevelPeriod, Check, Incident, PowerOutage, Service
 
 
 @admin.register(Service)
@@ -18,10 +18,23 @@ class CheckAdmin(admin.ModelAdmin):
     date_hierarchy = "checked_at"
 
 
+class AlertLevelPeriodInline(admin.TabularInline):
+    model = AlertLevelPeriod
+    extra = 0
+
+
 @admin.register(Alert)
 class AlertAdmin(admin.ModelAdmin):
-    list_display = ["started_at", "finished_at", "alert_type", "external_id"]
+    list_display = [
+        "started_at",
+        "finished_at",
+        "alert_level",
+        "alert_type",
+        "external_id",
+    ]
+    list_filter = ["alert_level"]
     date_hierarchy = "started_at"
+    inlines = [AlertLevelPeriodInline]
 
 
 @admin.register(PowerOutage)

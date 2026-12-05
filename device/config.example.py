@@ -15,7 +15,7 @@ BUTTON_PIN = 14
 
 BUZZER_PIN = 15
 
-#None — живлення від USB.
+# None — живлення від USB.
 BATTERY_PIN = None
 
 DISPLAY = {"sck": 10, "mosi": 11, "res": 12, "dc": 13, "blk": 9}

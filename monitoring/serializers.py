@@ -12,6 +12,7 @@ UPTIME_SCHEMA = inline_serializer(
     fields={name: serializers.FloatField(allow_null=True) for name in PERIODS},
 )
 
+
 class ServiceSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     response_time_ms = serializers.SerializerMethodField()
@@ -170,7 +171,6 @@ class PowerReportSerializer(serializers.ModelSerializer):
         model = PowerReport
         fields = ["id", "user", "group", "comment", "status", "reviewed_at", "created_at"]
         read_only_fields = ["status", "reviewed_at", "created_at"]
-
 
 
 class PowerReportStatusSerializer(serializers.Serializer):

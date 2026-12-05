@@ -7,7 +7,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from monitoring.management.commands import fetch_alerts
-from monitoring.models import Alert
+from monitoring.models import Alert, AlertLevelPeriod
 
 TOKEN = "test-token-not-real"
 
@@ -32,11 +32,6 @@ def fake_response(status_code=200, alerts=()):
 
 @pytest.fixture
 def api(monkeypatch, settings):
-    """Підміняє requests.get і задає токен.
-
-    api.answer — що поверне «API» (відповідь або помилку мережі);
-    api.calls — заголовки кожного запиту, щоб перевірити токен.
-    """
     settings.ALERTS_IN_UA_TOKEN = TOKEN
     fake = SimpleNamespace(answer=fake_response(), calls=[])
 
@@ -59,6 +54,10 @@ def test_new_kyiv_alert_is_saved(api):
     assert alert.alert_level == "yellow"
     assert alert.finished_at is None
     assert api.calls[0]["Authorization"] == f"Bearer {TOKEN}"
+    period = alert.levels.get()
+    assert period.level == "yellow"
+    assert period.started_at == alert.started_at
+    assert period.finished_at is None
 
 
 def test_alerts_outside_kyiv_are_ignored(api):
@@ -86,7 +85,22 @@ def test_level_change_is_saved(api):
     api.answer = fake_response(alerts=[kyiv_alert(104, level="red")])
     call_command("fetch_alerts")
 
-    assert Alert.objects.get(external_id="104").alert_level == "red"
+    alert = Alert.objects.get(external_id="104")
+    assert alert.alert_level == "red"
+    yellow, red = alert.levels.all()
+    assert yellow.level == "yellow"
+    assert yellow.finished_at is not None
+    assert red.level == "red"
+    assert red.started_at == yellow.finished_at
+    assert red.finished_at is None
+
+
+def test_same_level_does_not_add_period(api):
+    api.answer = fake_response(alerts=[kyiv_alert(108, level="yellow")])
+    call_command("fetch_alerts")
+    call_command("fetch_alerts")
+
+    assert Alert.objects.get(external_id="108").levels.count() == 1
 
 
 def test_unknown_level_is_treated_as_red(api):
@@ -104,7 +118,12 @@ def test_alert_missing_from_api_is_finished(api):
     api.answer = fake_response(alerts=[])
     call_command("fetch_alerts")
 
-    assert Alert.objects.get(external_id="106").finished_at is not None
+    alert = Alert.objects.get(external_id="106")
+    assert alert.finished_at is not None
+    assert not AlertLevelPeriod.objects.filter(
+        alert=alert, finished_at__isnull=True
+    ).exists()
+    assert alert.levels.get().finished_at == alert.finished_at
 
 
 def test_missing_token_stops_without_request(api, settings):
