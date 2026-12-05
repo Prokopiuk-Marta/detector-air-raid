@@ -27,7 +27,6 @@ def test_guest_cannot_change_profile(api_client):
     assert response.status_code == 401
 
 
-
 def test_user_changes_name(user_client, user):
     payload = {"first_name": "Марта", "last_name": "Прокоп'юк"}
 

@@ -4,7 +4,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from monitoring.models import Alert, Check, PowerOutage
+from monitoring.models import Alert, AlertLevelPeriod, Check, PowerOutage
 
 
 def stats_url(slug):
@@ -115,6 +115,38 @@ def test_active_alert_lasts_until_now(api_client, service):
     assert alerts["during"]["checks"] == 1
     assert alerts["by_level"]["yellow"]["checks"] == 1
     assert alerts["without"]["checks"] == 1
+
+
+def test_level_change_splits_checks_by_level(api_client, service):
+    alert = Alert.objects.create(
+        alert_level="red", started_at=ago(120), finished_at=None
+    )
+    AlertLevelPeriod.objects.create(
+        alert=alert, level="yellow", started_at=ago(120), finished_at=ago(60)
+    )
+    AlertLevelPeriod.objects.create(alert=alert, level="red", started_at=ago(60))
+    add_check(service, 90)
+    add_check(service, 70)
+    add_check(service, 30)
+
+    alerts = api_client.get(stats_url(service.slug)).data["alerts"]
+
+    assert alerts["during"]["checks"] == 3
+    assert alerts["by_level"]["yellow"]["checks"] == 2
+    assert alerts["by_level"]["red"]["checks"] == 1
+
+
+def test_finished_alert_closes_open_level_period(api_client, service):
+    alert = Alert.objects.create(
+        alert_level="red", started_at=ago(120), finished_at=ago(60)
+    )
+    AlertLevelPeriod.objects.create(alert=alert, level="red", started_at=ago(120))
+    add_check(service, 90)
+    add_check(service, 30)
+
+    alerts = api_client.get(stats_url(service.slug)).data["alerts"]
+
+    assert alerts["by_level"]["red"]["checks"] == 1
 
 
 def test_outages_can_be_filtered_by_group(api_client, service):

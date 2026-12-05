@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from monitoring.models import Alert
+from monitoring.models import Alert, AlertLevelPeriod
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,6 @@ class Command(BaseCommand):
         )
 
     def load_kyiv_alerts(self):
-        # Токен іде лише в заголовок запиту і ніколи не потрапляє в лог.
         headers = {"Authorization": f"Bearer {settings.ALERTS_IN_UA_TOKEN}"}
         try:
             response = requests.get(API_URL, headers=headers, timeout=TIMEOUT_SECONDS)
@@ -92,6 +91,9 @@ class Command(BaseCommand):
                 },
             )
             if created:
+                AlertLevelPeriod.objects.create(
+                    alert=saved, level=level, started_at=saved.started_at
+                )
                 created_count += 1
                 logger.info("Почалася тривога %s (рівень %s)", saved.external_id, level)
             elif saved.alert_level != level:
@@ -100,6 +102,11 @@ class Command(BaseCommand):
                     saved.external_id,
                     saved.alert_level,
                     level,
+                )
+                now = timezone.now()
+                saved.levels.filter(finished_at__isnull=True).update(finished_at=now)
+                AlertLevelPeriod.objects.create(
+                    alert=saved, level=level, started_at=now
                 )
                 saved.alert_level = level
                 saved.save(update_fields=["alert_level"])
@@ -113,4 +120,8 @@ class Command(BaseCommand):
         ).exclude(external_id__in=active_ids)
         for external_id in ended.values_list("external_id", flat=True):
             logger.info("Завершилася тривога %s", external_id)
-        return ended.update(finished_at=timezone.now())
+        now = timezone.now()
+        AlertLevelPeriod.objects.filter(
+            alert__in=ended, finished_at__isnull=True
+        ).update(finished_at=now)
+        return ended.update(finished_at=now)

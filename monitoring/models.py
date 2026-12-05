@@ -57,6 +57,19 @@ class Alert(models.Model):
         return f"Тривога {self.started_at:%Y-%m-%d %H:%M}"
 
 
+class AlertLevelPeriod(models.Model):
+    alert = models.ForeignKey(Alert, on_delete=models.CASCADE, related_name="levels")
+    level = models.CharField(max_length=10, choices=Alert.LEVEL_CHOICES)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["started_at"]
+
+    def __str__(self):
+        return f"{self.alert}: {self.level} з {self.started_at:%Y-%m-%d %H:%M}"
+
+
 class PowerOutage(models.Model):
     GROUP_CHOICES = [
         ("1.1", "1.1"),
