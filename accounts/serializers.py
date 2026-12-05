@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
@@ -8,6 +9,18 @@ User = get_user_model()
 
 
 class RegisterSerializer(serializers.ModelSerializer):
+    # Як і email: "Marta" і "marta" — одне ім'я, інакше їх легко сплутати.
+    username = serializers.CharField(
+        max_length=150,
+        validators=[
+            UnicodeUsernameValidator(),
+            UniqueValidator(
+                queryset=User.objects.all(),
+                lookup="iexact",
+                message="Користувач з таким ім'ям уже існує.",
+            ),
+        ],
+    )
     email = serializers.EmailField(
         max_length=254,
         validators=[
